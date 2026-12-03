@@ -35,6 +35,16 @@ ac_add_options --disable-debug
 # Firefox branding may not be used on modified builds.
 ac_add_options --with-branding=browser/branding/unofficial
 
+# MOZ_APP_BASENAME ("Firefox" by default) feeds application.ini's Name field,
+# which controls profile location in the absence of a Profile field
+# (build/moz.configure/init.configure). Left at the default, this fork's
+# profile would live at the same path real Firefox uses, and macOS's
+# kTCCServiceSystemPolicyAppDataDetailed protection -- keyed on that path, not
+# on CFBundleIdentifier -- then silently denies LaunchServices-launched
+# access to it for anything other than a properly notarized org.mozilla.firefox.
+ac_add_options --with-app-basename=Foxy
+export MOZ_APP_VENDOR=ssm9
+
 ac_add_options --enable-updater
 ac_add_options --enable-update-channel=ssm9
 
