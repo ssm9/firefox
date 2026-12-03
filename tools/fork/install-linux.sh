@@ -25,6 +25,10 @@ APP_NAME="Firefox (onDeterminingFilename fork)"
 APP_ID="firefox-ssm9"
 INSTALL_DIR="$PREFIX/$APP_ID"
 
+# APP_ID/INSTALL_DIR above are this script's own naming and stay fixed; only
+# the binary this script launches (BIN_NAME, determined below from the
+# tarball) needs to track the package's actual name.
+
 if [ -z "$TARBALL" ]; then
   echo "usage: install-linux.sh <tarball> [install-dir]" >&2
   echo "  e.g. install-linux.sh firefox-153.0.1.en-US.linux-x86_64.tar.xz" >&2
@@ -52,12 +56,17 @@ fi
 
 echo "Extracting to $INSTALL_DIR"
 mkdir -p "$INSTALL_DIR"
-# The tarball contains a top-level firefox/ directory; strip it so the binary
-# lands directly in INSTALL_DIR.
+# The tarball contains a single top-level directory (named after
+# MOZ_PKG_APPNAME); strip it so the binary lands directly in INSTALL_DIR. The
+# main executable is packaged under that same name (MOZ_PKG_DIR_DEFAULT
+# defaults to the same moz_app_name as MOZ_PKG_APPNAME), so capture it before
+# stripping rather than assume "firefox".
+BIN_NAME="$(tar -tf "$TARBALL" | head -1)"
+BIN_NAME="${BIN_NAME%%/*}"
 tar -xf "$TARBALL" -C "$INSTALL_DIR" --strip-components=1
 
-if [ ! -x "$INSTALL_DIR/firefox" ]; then
-  echo "ERROR: no firefox binary in $INSTALL_DIR after extraction." >&2
+if [ -z "$BIN_NAME" ] || [ ! -x "$INSTALL_DIR/$BIN_NAME" ]; then
+  echo "ERROR: no $BIN_NAME binary in $INSTALL_DIR after extraction." >&2
   exit 1
 fi
 
@@ -72,11 +81,11 @@ Type=Application
 Name=$APP_NAME
 GenericName=Web Browser
 Comment=Firefox with downloads.onDeterminingFilename
-Exec=$INSTALL_DIR/firefox %u
+Exec=$INSTALL_DIR/$BIN_NAME %u
 Icon=$APP_ID
 Terminal=false
 StartupNotify=true
-StartupWMClass=firefox
+StartupWMClass=$BIN_NAME
 Categories=Network;WebBrowser;
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 EOF
@@ -102,7 +111,7 @@ echo
 echo "Installed to $INSTALL_DIR"
 echo "Launcher entry: $DESKTOP_DIR/$APP_ID.desktop"
 echo
-echo "Run it with: $INSTALL_DIR/firefox"
+echo "Run it with: $INSTALL_DIR/$BIN_NAME"
 echo
 echo "To load an unsigned extension, set xpinstall.signatures.required to false"
 echo "in about:config. Check for updates under About; the build points at the"

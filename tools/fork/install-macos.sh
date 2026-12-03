@@ -61,11 +61,15 @@ STAGING="$(mktemp -d "$PREFIX/.firefox-fork-install.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 
 echo "Unpacking $TARBALL"
-# The archive holds a single firefox/ directory containing the bundle.
+# The archive holds a single top-level directory containing the bundle. That
+# directory and the bundle itself are both named after MOZ_PKG_APPNAME
+# (MOZ_APP_BASENAME lowercased/titlecased), not hardcoded "firefox" -- this
+# fork overrides it, so the archive now holds foxy/Foxy.app rather than
+# firefox/Nightly.app.
 tar -xf "$TARBALL" -C "$STAGING"
 
 shopt -s nullglob
-BUNDLES=("$STAGING"/firefox/*.app)
+BUNDLES=("$STAGING"/*/*.app)
 shopt -u nullglob
 if [ "${#BUNDLES[@]}" -ne 1 ]; then
   echo "ERROR: expected one .app in the archive, found ${#BUNDLES[@]}." >&2
