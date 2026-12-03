@@ -33,7 +33,10 @@ ac_add_options --with-branding=browser/branding/unofficial
 # (build/moz.configure/init.configure). See the macOS mozconfig for why this
 # fork overrides it.
 ac_add_options --with-app-basename=Foxy
-export MOZ_APP_VENDOR=ssm9
+
+# MOZ_APP_VENDOR is a project_flag (build/moz.configure/util.configure),
+# settable only via imply_option in a moz.configure file -- not from here.
+# See the imply_option("MOZ_APP_VENDOR", "ssm9") in browser/moz.configure.
 
 # See the macOS mozconfig for why this fork also overrides the distribution
 # id, not just the basename/vendor.
