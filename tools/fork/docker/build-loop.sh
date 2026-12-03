@@ -725,10 +725,16 @@ publish_target() {
   # installers into every release's download directory -- 153.0.3 shipped with
   # 153.0.1's archives sitting beside it, and the waste compounded per cycle.
   # The trailing dot matters: it stops 153.0.1 from matching 153.0.11.
+  #
+  # The app-name prefix is a wildcard rather than hardcoded "firefox-": it
+  # tracks MOZ_PKG_APPNAME (MOZ_APP_BASENAME lowercased), which this fork
+  # overrides. A rebrand can also leave an old-prefixed archive for the same
+  # version sitting in $ARTIFACTS from before the rename, so `ls -t | head -1`
+  # picks the most recently built match rather than every match.
   case "$target" in
-    linux64)       cp -f "$ARTIFACTS/firefox-$version".*.tar.xz "$dl_dir/" 2>/dev/null || true ;;
-    win64)         cp -f "$ARTIFACTS/firefox-$version".*.zip "$dl_dir/" 2>/dev/null || true ;;
-    macos-*)       cp -f "$ARTIFACTS/firefox-$version".*.tar.gz "$dl_dir/" 2>/dev/null || true ;;
+    linux64)       cp -f "$(ls -t "$ARTIFACTS"/*-"$version".*.tar.xz 2>/dev/null | head -1)" "$dl_dir/" 2>/dev/null || true ;;
+    win64)         cp -f "$(ls -t "$ARTIFACTS"/*-"$version".*.zip 2>/dev/null | head -1)" "$dl_dir/" 2>/dev/null || true ;;
+    macos-*)       cp -f "$(ls -t "$ARTIFACTS"/*-"$version".*.tar.gz 2>/dev/null | head -1)" "$dl_dir/" 2>/dev/null || true ;;
   esac
   sync
 
@@ -931,10 +937,12 @@ $FORK_BRANCH and push. Reproduce by hand with: git -C $SRC cherry-pick \
     # Version-anchored for the same reason as the publish side: dist/ keeps
     # every archive it has ever produced, because only a clobber empties it and
     # AUTOCLOBBER fires on the tree's CLOBBER file rather than on each build.
+    # See the publish side for why the app-name prefix is a wildcard picked by
+    # mtime rather than hardcoded "firefox-".
     case "$target" in
-      linux64)       cp -f "$FORK_OBJDIR/dist/firefox-$version".*.tar.xz "$ARTIFACTS"/ 2>/dev/null || true ;;
-      win64)         cp -f "$FORK_OBJDIR/dist/firefox-$version".*.zip "$ARTIFACTS"/ 2>/dev/null || true ;;
-      macos-*)       cp -f "$FORK_OBJDIR/dist/firefox-$version".*.tar.gz "$ARTIFACTS"/ 2>/dev/null || true ;;
+      linux64)       cp -f "$(ls -t "$FORK_OBJDIR"/dist/*-"$version".*.tar.xz 2>/dev/null | head -1)" "$ARTIFACTS"/ 2>/dev/null || true ;;
+      win64)         cp -f "$(ls -t "$FORK_OBJDIR"/dist/*-"$version".*.zip 2>/dev/null | head -1)" "$ARTIFACTS"/ 2>/dev/null || true ;;
+      macos-*)       cp -f "$(ls -t "$FORK_OBJDIR"/dist/*-"$version".*.tar.gz 2>/dev/null | head -1)" "$ARTIFACTS"/ 2>/dev/null || true ;;
     esac
 
     metadata+=("$ARTIFACTS/$target.mar.json")
@@ -1099,11 +1107,13 @@ step_mar() {
   FORK_SRCDIR="$SRC" "$FORK/make_mar.sh" "$target" "$objdir" "$ARTIFACTS" || return 1
 
   # Version-anchored: dist/ accumulates an archive per release built in that
-  # object directory, and a bare glob staged all of them.
+  # object directory, and a bare glob staged all of them. See the publish side
+  # for why the app-name prefix is a wildcard picked by mtime rather than
+  # hardcoded "firefox-".
   case "$target" in
-    linux64)       cp -f "$objdir/dist/firefox-$version".*.tar.xz "$ARTIFACTS"/ 2>/dev/null || true ;;
-    win64)         cp -f "$objdir/dist/firefox-$version".*.zip "$ARTIFACTS"/ 2>/dev/null || true ;;
-    macos-*)       cp -f "$objdir/dist/firefox-$version".*.tar.gz "$ARTIFACTS"/ 2>/dev/null || true ;;
+    linux64)       cp -f "$(ls -t "$objdir"/dist/*-"$version".*.tar.xz 2>/dev/null | head -1)" "$ARTIFACTS"/ 2>/dev/null || true ;;
+    win64)         cp -f "$(ls -t "$objdir"/dist/*-"$version".*.zip 2>/dev/null | head -1)" "$ARTIFACTS"/ 2>/dev/null || true ;;
+    macos-*)       cp -f "$(ls -t "$objdir"/dist/*-"$version".*.tar.gz 2>/dev/null | head -1)" "$ARTIFACTS"/ 2>/dev/null || true ;;
   esac
 
   ci_set "mar-$target" ok
