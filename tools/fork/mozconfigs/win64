@@ -35,6 +35,10 @@ ac_add_options --with-branding=browser/branding/unofficial
 ac_add_options --with-app-basename=Foxy
 export MOZ_APP_VENDOR=ssm9
 
+# See the macOS mozconfig for why this fork also overrides the distribution
+# id, not just the basename/vendor.
+ac_add_options --with-distribution-id=ssm9
+
 ac_add_options --enable-updater
 ac_add_options --enable-update-channel=ssm9
 
