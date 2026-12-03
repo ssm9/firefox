@@ -30,3 +30,12 @@ pref("app.update.badgeWaitTime", 0);
 // Number of usages of the web console.
 // If this is less than 5, then pasting code into the web console is disabled
 pref("devtools.selfxss.count", 5);
+
+// Keeping the User-Agent's own app token at "Foxy" (via MOZ_APP_BASENAME)
+// makes nsHttpHandler::BuildUserAgent drop the "Firefox/x.y" compatibility
+// token entirely and send "Foxy/161.0.1" in its place -- sites that sniff
+// for "Firefox/" (Google included) stop recognizing the browser at all.
+// This restores it: BuildUserAgent appends it whenever either the app name
+// is literally "Firefox" or this pref is set, independently of whether the
+// app's own "Foxy/x.y" token also gets appended.
+pref("general.useragent.compatMode.firefox", true);
