@@ -618,6 +618,29 @@ build_target() {
     return 1
   fi
 
+  # buildid.h/source-repo.h (moz.build:302) are GENERATED_FILES with no
+  # declared .inputs, so nothing in the dependency graph notices
+  # MOZ_BUILD_DATE/MOZ_SOURCE_CHANGESET changing between cycles that reuse
+  # this objdir, and AUTOCLOBBER only clobbers when the tree's own CLOBBER
+  # file changes -- which a fork rebuild of the same upstream release never
+  # does. Three incremental-dependency fixes in a row each uncovered a new
+  # layer where the stale value survived (the generated file itself, then a
+  # cached compiled object embedding it) without actually converging, so
+  # this wipes the objdir outright instead of chasing another one: it is the
+  # only mechanism that has reliably produced a build whose BuildID matches
+  # what was pinned. sccache is a separate, content-hash-keyed cache, not
+  # tied to this objdir, so anything whose preprocessed source did not
+  # actually change should still cache-hit there; only buildid-touched
+  # translation units and the final link genuinely redo work.
+  local objdir
+  objdir="$(./mach environment --format=json 2>/dev/null \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin)["topobjdir"])' \
+    2>/dev/null)" || true
+  if [ -n "$objdir" ] && [ -d "$objdir" ]; then
+    log "Wiping $objdir for a clean build"
+    rm -rf "$objdir"
+  fi
+
   if [ "$target" = "win64" ]; then
     ensure_vs || return 1
     ensure_rust_target x86_64-pc-windows-msvc || return 1
@@ -653,26 +676,6 @@ build_target() {
   export MOZ_SOURCE_REPO="$FORK_REPO"
   export MOZ_SOURCE_CHANGESET="$(git rev-parse HEAD)"
   export MOZ_INCLUDE_SOURCE_INFO=1
-
-  # buildid.h and source-repo.h (moz.build:302) are GENERATED_FILES with no
-  # declared .inputs -- their scripts (build/variables.py) read MOZ_BUILD_DATE
-  # and MOZ_SOURCE_CHANGESET straight from the environment, which the build
-  # system's dependency graph cannot see. Under plain GNU Make semantics, a
-  # rule with no prerequisites is satisfied forever once its target exists --
-  # reconfiguring regenerates the Makefiles but does not re-invoke an
-  # already-satisfied one, which is why forcing a reconfigure here first
-  # (tried before this) still left a stale file in place.
-  #
-  # Deleting them first does make the target missing again, which is the
-  # right lever, but doing that and then running the full `./mach build` in
-  # one shot broke pre-export: it consumes source-repo.h via
-  # toolkit/content/buildconfig.html, and that tier runs before whatever tier
-  # regenerates root-level GENERATED_FILES, so the file was not back yet when
-  # pre-export needed it. Running the export tier on its own first, so the
-  # file exists again before the main build's pre-export ever runs, is what
-  # the previous two attempts got the ordering of wrong.
-  find "$SRC" -maxdepth 2 \( -name buildid.h -o -name source-repo.h \) -delete
-  ./mach build export || return 1
 
   log "Building $target"
   ./mach build || return 1
