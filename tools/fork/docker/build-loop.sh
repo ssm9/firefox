@@ -657,21 +657,22 @@ build_target() {
   # buildid.h and source-repo.h (moz.build:302) are GENERATED_FILES with no
   # declared .inputs -- their scripts (build/variables.py) read MOZ_BUILD_DATE
   # and MOZ_SOURCE_CHANGESET straight from the environment, which the build
-  # system's dependency graph cannot see. They turn out to only actually be
-  # (re)written as a side effect of `./mach build` deciding config.status is
-  # stale and rerunning configure -- deleting them outright instead (tried
-  # first here) broke the pre-export tier, which expects them to already
-  # exist and runs before the tier that would regenerate them, with configure
-  # itself skipped entirely on an unchanged tree. AUTOCLOBBER only clobbers
-  # when the tree's CLOBBER file asks for it, so most same-version rebuilds
-  # are incremental, not clean, and config.status stays "up to date" unless
-  # something it watches changes -- which is why pipeline 460's rename
-  # (editing browser/moz.configure) happened to carry a fresh buildid.h along
-  # with it for free, and pipeline 462/463, touching no file config.status
-  # watches, carried forward an objdir's stale one instead. Touching
-  # moz.configure forces that same "config.status is out of date" path on
-  # every build, without changing anything config.status actually reads.
-  touch "$SRC/moz.configure"
+  # system's dependency graph cannot see. Under plain GNU Make semantics, a
+  # rule with no prerequisites is satisfied forever once its target exists --
+  # reconfiguring regenerates the Makefiles but does not re-invoke an
+  # already-satisfied one, which is why forcing a reconfigure here first
+  # (tried before this) still left a stale file in place.
+  #
+  # Deleting them first does make the target missing again, which is the
+  # right lever, but doing that and then running the full `./mach build` in
+  # one shot broke pre-export: it consumes source-repo.h via
+  # toolkit/content/buildconfig.html, and that tier runs before whatever tier
+  # regenerates root-level GENERATED_FILES, so the file was not back yet when
+  # pre-export needed it. Running the export tier on its own first, so the
+  # file exists again before the main build's pre-export ever runs, is what
+  # the previous two attempts got the ordering of wrong.
+  find "$SRC" -maxdepth 2 \( -name buildid.h -o -name source-repo.h \) -delete
+  ./mach build export || return 1
 
   log "Building $target"
   ./mach build || return 1
