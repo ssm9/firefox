@@ -654,6 +654,18 @@ build_target() {
   export MOZ_SOURCE_CHANGESET="$(git rev-parse HEAD)"
   export MOZ_INCLUDE_SOURCE_INFO=1
 
+  # buildid.h and source-repo.h (moz.build:302) are GENERATED_FILES with no
+  # declared .inputs -- their scripts (build/variables.py) read MOZ_BUILD_DATE
+  # and MOZ_SOURCE_CHANGESET straight from the environment, which the build
+  # system's dependency graph cannot see. AUTOCLOBBER only clobbers when the
+  # tree's own CLOBBER file asks for it, so most same-version rebuilds here are
+  # incremental, not clean, and an objdir from an earlier cycle keeps whichever
+  # buildid.h/source-repo.h it last actually generated -- silently baking a
+  # stale BuildID into the newly-compiled launcher despite MOZ_BUILD_DATE being
+  # correctly pinned and exported above. Deleting them forces GENERATED_FILES
+  # to regenerate both fresh every build; everything else stays incremental.
+  find "$SRC" -maxdepth 2 \( -name buildid.h -o -name source-repo.h \) -delete
+
   log "Building $target"
   ./mach build || return 1
   ./mach package || return 1
