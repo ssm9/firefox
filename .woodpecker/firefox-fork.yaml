@@ -40,11 +40,15 @@ steps:
   # three-way patch. Failure here means upstream changed code the series
   # touches; the conflict markers are left in /src/firefox for inspection and
   # nothing is published.
+  # notify() needs the SMTP credential to send its failure email; see the
+  # repo's Woodpecker secrets (not variables -- NOTIFY_SMTP_PASS leaked in
+  # plaintext through the pipeline API when it was a variable).
   - name: patch
     image: firefox-fork-builder:latest
     commands:
       - /usr/local/bin/build-loop.sh step patch
     depends_on: [detect]
+    secrets: [notify_smtp_user, notify_smtp_pass]
 
   # linux64 and win64 run concurrently. This does not halve wall-clock time --
   # they share the same cores, so the gain is only from overlapping one build's
@@ -100,6 +104,7 @@ steps:
       - /usr/local/bin/build-loop.sh step publish linux64
     depends_on: [build-linux64]
     failure: ignore
+    secrets: [notify_smtp_user, notify_smtp_pass]
 
   - name: publish-win64
     image: firefox-fork-builder:latest
@@ -107,6 +112,7 @@ steps:
       - /usr/local/bin/build-loop.sh step publish win64
     depends_on: [build-win64]
     failure: ignore
+    secrets: [notify_smtp_user, notify_smtp_pass]
 
   - name: publish-macos-aarch64
     image: firefox-fork-builder:latest
@@ -114,6 +120,7 @@ steps:
       - /usr/local/bin/build-loop.sh step publish macos-aarch64
     depends_on: [build-macos-aarch64]
     failure: ignore
+    secrets: [notify_smtp_user, notify_smtp_pass]
 
   # Owns last-built, and is the step whose colour reflects the whole run.
   # Recording last-built inside a per-target publish would mark the release
@@ -123,3 +130,4 @@ steps:
     commands:
       - /usr/local/bin/build-loop.sh step finalize
     depends_on: [publish-linux64, publish-win64, publish-macos-aarch64]
+    secrets: [notify_smtp_user, notify_smtp_pass]

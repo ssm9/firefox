@@ -927,8 +927,11 @@ $FORK_BRANCH and push. Reproduce by hand with: git -C $SRC cherry-pick \
     fi
 
     # FORK_OBJDIR is set by build_target from mach's own view of the tree.
-    if ! FORK_SRCDIR="$SRC" "$FORK/make_mar.sh" "$target" \
-        "$FORK_OBJDIR" "$ARTIFACTS"; then
+    # FORK_BUILD_ID is the same value build_target already pinned as
+    # MOZ_BUILD_DATE for this target's build/package -- see make_mar.sh for why
+    # it must not be re-derived from the packaged application.ini instead.
+    if ! FORK_SRCDIR="$SRC" FORK_BUILD_ID="$(ci_get buildid)" \
+        "$FORK/make_mar.sh" "$target" "$FORK_OBJDIR" "$ARTIFACTS"; then
       log "MAR packaging or signing failed for $target; continuing"
       failed="$failed $target"
       continue
@@ -1104,7 +1107,13 @@ step_mar() {
   fi
 
   mkdir -p "$ARTIFACTS"
-  FORK_SRCDIR="$SRC" "$FORK/make_mar.sh" "$target" "$objdir" "$ARTIFACTS" || return 1
+  # FORK_BUILD_ID is the value build_target pinned as MOZ_BUILD_DATE when it
+  # built $target, in whichever earlier step/process that was -- this step
+  # cannot see that process's environment, so it is handed the pinned value
+  # from CI state rather than make_mar.sh re-deriving it from the packaged
+  # application.ini.
+  FORK_SRCDIR="$SRC" FORK_BUILD_ID="$(ci_get buildid)" \
+    "$FORK/make_mar.sh" "$target" "$objdir" "$ARTIFACTS" || return 1
 
   # Version-anchored: dist/ accumulates an archive per release built in that
   # object directory, and a bare glob staged all of them. See the publish side
