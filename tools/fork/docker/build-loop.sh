@@ -657,14 +657,21 @@ build_target() {
   # buildid.h and source-repo.h (moz.build:302) are GENERATED_FILES with no
   # declared .inputs -- their scripts (build/variables.py) read MOZ_BUILD_DATE
   # and MOZ_SOURCE_CHANGESET straight from the environment, which the build
-  # system's dependency graph cannot see. AUTOCLOBBER only clobbers when the
-  # tree's own CLOBBER file asks for it, so most same-version rebuilds here are
-  # incremental, not clean, and an objdir from an earlier cycle keeps whichever
-  # buildid.h/source-repo.h it last actually generated -- silently baking a
-  # stale BuildID into the newly-compiled launcher despite MOZ_BUILD_DATE being
-  # correctly pinned and exported above. Deleting them forces GENERATED_FILES
-  # to regenerate both fresh every build; everything else stays incremental.
-  find "$SRC" -maxdepth 2 \( -name buildid.h -o -name source-repo.h \) -delete
+  # system's dependency graph cannot see. They turn out to only actually be
+  # (re)written as a side effect of `./mach build` deciding config.status is
+  # stale and rerunning configure -- deleting them outright instead (tried
+  # first here) broke the pre-export tier, which expects them to already
+  # exist and runs before the tier that would regenerate them, with configure
+  # itself skipped entirely on an unchanged tree. AUTOCLOBBER only clobbers
+  # when the tree's CLOBBER file asks for it, so most same-version rebuilds
+  # are incremental, not clean, and config.status stays "up to date" unless
+  # something it watches changes -- which is why pipeline 460's rename
+  # (editing browser/moz.configure) happened to carry a fresh buildid.h along
+  # with it for free, and pipeline 462/463, touching no file config.status
+  # watches, carried forward an objdir's stale one instead. Touching
+  # moz.configure forces that same "config.status is out of date" path on
+  # every build, without changing anything config.status actually reads.
+  touch "$SRC/moz.configure"
 
   log "Building $target"
   ./mach build || return 1
