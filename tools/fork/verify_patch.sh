@@ -22,7 +22,19 @@ TARGET="${1:?usage: verify_patch.sh <objdir-or-omni.ja> [srcdir]}"
 SRCDIR="${2:-}"
 
 if [ -d "$TARGET" ]; then
-  OMNI="$TARGET/dist/firefox/omni.ja"
+  # Not dist/firefox: mach package stages under dist/$MOZ_PKG_APPNAME, which
+  # this fork overrides to "foxy" (toolkit/moz.configure:3819/3822). Globbing
+  # for the file itself avoids assuming the directory name at all, the same
+  # way install-macos.sh stopped assuming "firefox/*.app".
+  shopt -s nullglob
+  OMNIS=("$TARGET"/dist/*/omni.ja)
+  shopt -u nullglob
+  if [ "${#OMNIS[@]}" -ne 1 ]; then
+    echo "ERROR: expected one dist/*/omni.ja under $TARGET," \
+         "found ${#OMNIS[@]}." >&2
+    exit 2
+  fi
+  OMNI="${OMNIS[0]}"
 else
   OMNI="$TARGET"
 fi
