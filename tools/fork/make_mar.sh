@@ -38,23 +38,40 @@ OBJDIR="$(cd "$OBJDIR" && pwd)"
 mkdir -p "$OUTDIR"
 OUTDIR="$(cd "$OUTDIR" && pwd)"
 
-# `mach package` leaves the unpacked application here.
-#
-# On macOS it stages an application bundle one level further down, and
-# make_full_update.sh takes the bundle itself as its root -- it looks for
+# `mach package` leaves the unpacked application under dist/$MOZ_PKG_DIR,
+# which defaults to MOZ_PKG_APPNAME (toolkit/moz.configure:3819/3822) unless a
+# mozconfig overrides MOZ_PKG_DIR directly -- none of these do. "firefox" only
+# for stock branding; this fork overrides it to "foxy", so hardcoding
+# "firefox" here (tried before) finds nothing on a genuinely fresh build.
+# Every earlier build masked that by reusing a pre-rename dist/firefox an
+# incremental objdir never cleaned up. Asking mach what it actually resolved
+# to, rather than assuming, is the same fix install-linux.sh already applies
+# to the tarball's own top-level directory for the identical reason.
+# MOZ_PKG_DIR itself is a plain Makefile default (package-name.mk), not a
+# configure substitution, so it is not visible to `mach environment` --
+# MOZ_PKG_APPNAME is what it defaults from, and is.
+PKG_DIR="$(./mach environment --format=json 2>/dev/null \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["substs"]["MOZ_PKG_APPNAME"])' \
+  2>/dev/null)"
+if [ -z "$PKG_DIR" ]; then
+  echo "ERROR: could not resolve MOZ_PKG_APPNAME from './mach environment'." >&2
+  exit 1
+fi
+
+# On macOS mach package stages an application bundle one level further down,
+# and make_full_update.sh takes the bundle itself as its root -- it looks for
 # precomplete at Contents/Resources/precomplete for exactly this case. The
-# bundle is named after the branding's display name rather than the
-# application, so it is found by glob instead of being hardcoded: unofficial
-# branding produces Nightly.app.
+# bundle's own name tracks the branding's display name rather than
+# MOZ_PKG_APPNAME, so it is found by glob within the now-correct parent
+# instead of being assumed too.
 case "$TARGET" in
-  linux64) APPDIR="$OBJDIR/dist/firefox" ;;
-  win64)   APPDIR="$OBJDIR/dist/firefox" ;;
+  linux64|win64) APPDIR="$OBJDIR/dist/$PKG_DIR" ;;
   macos-*)
     shopt -s nullglob
-    BUNDLES=("$OBJDIR"/dist/firefox/*.app)
+    BUNDLES=("$OBJDIR/dist/$PKG_DIR"/*.app)
     shopt -u nullglob
     if [ "${#BUNDLES[@]}" -ne 1 ]; then
-      echo "ERROR: expected one .app in $OBJDIR/dist/firefox," \
+      echo "ERROR: expected one .app in $OBJDIR/dist/$PKG_DIR," \
            "found ${#BUNDLES[@]}." >&2
       exit 1
     fi
