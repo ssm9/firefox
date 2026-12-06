@@ -60,7 +60,10 @@ if [ -z "${MOZCONFIG:-}" ]; then
        "'mach environment' resolves against the right objdir." >&2
   exit 1
 fi
-PKG_DIR="$(./mach environment --format=json 2>/dev/null \
+# --verbose is load-bearing: mach only includes "substs" in the JSON (and
+# only populates it from a real config.status) when verbose=True -- without
+# it the key is absent outright, not merely missing MOZ_PKG_APPNAME.
+PKG_DIR="$(./mach environment --format=json --verbose 2>/dev/null \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["substs"]["MOZ_PKG_APPNAME"])' \
   2>/dev/null)"
 if [ -z "$PKG_DIR" ]; then
