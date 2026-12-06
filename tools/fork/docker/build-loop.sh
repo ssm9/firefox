@@ -633,28 +633,19 @@ build_target() {
     return 1
   fi
 
-  # buildid.h/source-repo.h (moz.build:302) are GENERATED_FILES with no
-  # declared .inputs, so nothing in the dependency graph notices
-  # MOZ_BUILD_DATE/MOZ_SOURCE_CHANGESET changing between cycles that reuse
-  # this objdir, and AUTOCLOBBER only clobbers when the tree's own CLOBBER
-  # file changes -- which a fork rebuild of the same upstream release never
-  # does. Three incremental-dependency fixes in a row each uncovered a new
-  # layer where the stale value survived (the generated file itself, then a
-  # cached compiled object embedding it) without actually converging, so
-  # this wipes the objdir outright instead of chasing another one: it is the
-  # only mechanism that has reliably produced a build whose BuildID matches
-  # what was pinned. sccache is a separate, content-hash-keyed cache, not
-  # tied to this objdir, so anything whose preprocessed source did not
-  # actually change should still cache-hit there; only buildid-touched
-  # translation units and the final link genuinely redo work.
-  local objdir
-  objdir="$(./mach environment --format=json 2>/dev/null \
-    | python3 -c 'import sys,json; print(json.load(sys.stdin)["topobjdir"])' \
-    2>/dev/null)" || true
-  if [ -n "$objdir" ] && [ -d "$objdir" ]; then
-    log "Wiping $objdir for a clean build"
-    rm -rf "$objdir"
-  fi
+  # buildid.h/source-repo.h used to go stale across cycles that reuse this
+  # objdir: they're GENERATED_FILES with no declared .inputs, so nothing in
+  # the dependency graph noticed MOZ_BUILD_DATE/MOZ_SOURCE_CHANGESET
+  # changing between builds, and AUTOCLOBBER only clobbers when the tree's
+  # own CLOBBER file changes -- which a fork rebuild of the same upstream
+  # release never does. This is now fixed at the source: moz.build marks
+  # both GENERATED_FILES entries `force = True`, which is Mozilla's own
+  # documented knob for "regenerate every build regardless of staleness"
+  # (python/mozbuild/mozbuild/frontend/context.py). That adds Make's FORCE
+  # sentinel as a real prerequisite, so regeneration happens through the
+  # normal dependency graph and correctly cascades to whatever needs
+  # recompiling -- no objdir wipe required, and sccache/Make's own
+  # incremental skip stay intact for everything else.
 
   if [ "$target" = "win64" ]; then
     ensure_vs || return 1
