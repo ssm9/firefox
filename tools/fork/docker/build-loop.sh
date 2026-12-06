@@ -953,7 +953,11 @@ $FORK_BRANCH and push. Reproduce by hand with: git -C $SRC cherry-pick \
     # FORK_BUILD_ID is the same value build_target already pinned as
     # MOZ_BUILD_DATE for this target's build/package -- see make_mar.sh for why
     # it must not be re-derived from the packaged application.ini instead.
+    # MOZCONFIG has to be passed too: make_mar.sh asks `mach environment` for
+    # MOZ_PKG_APPNAME, and without it mach has no way to tell which of the
+    # three mozconfigs/objdirs in this one $SRC it should be answering for.
     if ! FORK_SRCDIR="$SRC" FORK_BUILD_ID="$(ci_get buildid)" \
+        MOZCONFIG="$FORK/mozconfigs/$target" \
         "$FORK/make_mar.sh" "$target" "$FORK_OBJDIR" "$ARTIFACTS"; then
       log "MAR packaging or signing failed for $target; continuing"
       failed="$failed $target"
@@ -1134,8 +1138,11 @@ step_mar() {
   # built $target, in whichever earlier step/process that was -- this step
   # cannot see that process's environment, so it is handed the pinned value
   # from CI state rather than make_mar.sh re-deriving it from the packaged
-  # application.ini.
+  # application.ini. MOZCONFIG likewise has to be passed explicitly: make_mar.sh
+  # asks `mach environment` for MOZ_PKG_APPNAME, and without it mach has no way
+  # to tell which of the three mozconfigs/objdirs in this $SRC it means.
   FORK_SRCDIR="$SRC" FORK_BUILD_ID="$(ci_get buildid)" \
+    MOZCONFIG="$FORK/mozconfigs/$target" \
     "$FORK/make_mar.sh" "$target" "$objdir" "$ARTIFACTS" || return 1
 
   # Version-anchored: dist/ accumulates an archive per release built in that

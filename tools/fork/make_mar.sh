@@ -50,6 +50,16 @@ OUTDIR="$(cd "$OUTDIR" && pwd)"
 # MOZ_PKG_DIR itself is a plain Makefile default (package-name.mk), not a
 # configure substitution, so it is not visible to `mach environment` --
 # MOZ_PKG_APPNAME is what it defaults from, and is.
+#
+# `mach environment` has no other way to know which of this tree's several
+# mozconfigs/objdirs it should be answering for, so the caller has to export
+# MOZCONFIG explicitly -- it cannot be inherited from build_target(), which
+# runs as a separate process/step when this is invoked from step_mar in CI.
+if [ -z "${MOZCONFIG:-}" ]; then
+  echo "ERROR: MOZCONFIG is not set. The caller must export it so" \
+       "'mach environment' resolves against the right objdir." >&2
+  exit 1
+fi
 PKG_DIR="$(./mach environment --format=json 2>/dev/null \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["substs"]["MOZ_PKG_APPNAME"])' \
   2>/dev/null)"
