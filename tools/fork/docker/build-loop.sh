@@ -604,7 +604,22 @@ build_target() {
   export MOZ_BUILD_DATE
 
   export MOZCONFIG="$FORK/mozconfigs/$target"
-  [ -n "$BUILD_JOBS" ] && export MOZ_MAKE_FLAGS="-j$BUILD_JOBS"
+
+  # BUILD_JOBS defaults to empty (line 14) and nothing in docker-compose.yaml
+  # or here ever actually set it, so this -j cap was never applied: mach fell
+  # back to sizing itself for the whole machine every time ("Parallelism
+  # determined by memory: using 48 jobs for 48 cores" in pipeline 472/473's
+  # log), for each of linux64 and win64 running concurrently. Incremental
+  # builds rarely had enough real work queued to hit that ceiling, so it went
+  # unnoticed; a full objdir wipe does, immediately -- both targets pin every
+  # core with no headroom left for the agent process to get scheduled for its
+  # own gRPC heartbeat, which the server then expires as a dead lease
+  # ("no rows in result set" / task expired, pipelines 467-473). Defaulting it
+  # here actually applies the cap the comment above build-linux64/win64 in
+  # .woodpecker/firefox-fork.yaml always assumed was already in effect.
+  local jobs="${BUILD_JOBS:-$(( $(nproc 2>/dev/null || echo 2) / 2 ))}"
+  [ "$jobs" -ge 1 ] || jobs=1
+  export MOZ_MAKE_FLAGS="-j$jobs"
 
   # Note: exporting MOZ_OBJDIR does nothing here. mozbuild only consults the
   # environment variable when there is no mozconfig at all
