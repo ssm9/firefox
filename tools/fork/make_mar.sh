@@ -63,11 +63,26 @@ fi
 # --verbose is load-bearing: mach only includes "substs" in the JSON (and
 # only populates it from a real config.status) when verbose=True -- without
 # it the key is absent outright, not merely missing MOZ_PKG_APPNAME.
-PKG_DIR="$(./mach environment --format=json --verbose 2>/dev/null \
-  | python3 -c 'import sys,json; print(json.load(sys.stdin)["substs"]["MOZ_PKG_APPNAME"])' \
+#
+# MOZ_APP_NAME is pulled from the same call: it is the compiled launcher's
+# actual program name (GeckoProgram(CONFIG["MOZ_APP_NAME"]) in
+# browser/app/moz.build, staged as @BINPATH@/@MOZ_APP_NAME@ by
+# browser/installer/package-manifest.in), and it is NOT a fixed
+# Mozilla-internal name -- js/moz.configure defaults it to
+# moz_app_basename.lower() whenever --with-app-name isn't set separately
+# from --with-app-basename, which is exactly this fork's mozconfig. It
+# happens to equal MOZ_PKG_APPNAME today because neither overrides the
+# other independently, but hardcoding "firefox" here crashed in CI the
+# same way the PKG_DIR hardcoding did, so this resolves it explicitly
+# rather than relying on that coincidence.
+read -r PKG_DIR APP_NAME <<< "$(./mach environment --format=json --verbose 2>/dev/null \
+  | python3 -c 'import sys,json
+s = json.load(sys.stdin)["substs"]
+print(s["MOZ_PKG_APPNAME"], s["MOZ_APP_NAME"])' \
   2>/dev/null)"
-if [ -z "$PKG_DIR" ]; then
-  echo "ERROR: could not resolve MOZ_PKG_APPNAME from './mach environment'." >&2
+if [ -z "$PKG_DIR" ] || [ -z "$APP_NAME" ]; then
+  echo "ERROR: could not resolve MOZ_PKG_APPNAME/MOZ_APP_NAME from" \
+       "'./mach environment'." >&2
   exit 1
 fi
 
@@ -149,9 +164,9 @@ BUILDID="${FORK_BUILD_ID:?FORK_BUILD_ID must be set to this cycles pinned MOZ_BU
 # again. Checking the launcher against the pinned value, rather than trusting
 # it was used, is what catches a build that silently used a different one.
 case "$TARGET" in
-  linux64) LAUNCHER="$APPDIR/firefox" ;;
-  win64)   LAUNCHER="$APPDIR/firefox.exe" ;;
-  macos-*) LAUNCHER="$APPDIR/Contents/MacOS/firefox" ;;
+  linux64) LAUNCHER="$APPDIR/$APP_NAME" ;;
+  win64)   LAUNCHER="$APPDIR/$APP_NAME.exe" ;;
+  macos-*) LAUNCHER="$APPDIR/Contents/MacOS/$APP_NAME" ;;
 esac
 
 if [ ! -f "$LAUNCHER" ]; then
@@ -298,7 +313,7 @@ MAR="$MAR_BIN" \
 MOZ_PRODUCT_VERSION="$VERSION" \
 MAR_CHANNEL_ID="$FORK_MAR_CHANNEL_ID" \
   "$TOPSRCDIR/tools/update-packaging/make_full_update.sh" \
-  "$UNSIGNED" "$APPDIR" firefox
+  "$UNSIGNED" "$APPDIR" "$APP_NAME"
 
 echo "Signing MAR"
 NSS_DB="${FORK_NSS_DIR}"
