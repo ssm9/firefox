@@ -65,6 +65,20 @@ services:
       WOODPECKER_DEFAULT_PIPELINE_TIMEOUT: "720"
       WOODPECKER_MAX_PIPELINE_TIMEOUT: "1440"
 
+      # A task's lease is otherwise hard-coded to 60s (shared/constant's
+      # TaskTimeout): any agent<->server network stall longer than that --
+      # a proxy/NAT drop, conntrack eviction, route flap -- gets the task
+      # expired and the pipeline killed, "no rows in result set" on the
+      # agent's next lease-renewal call, even though the agent and the build
+      # itself were both fine. Full objdir rebuilds run long enough for this
+      # to actually matter; a few minutes of incremental build rarely gave a
+      # stall the chance to land inside the window.
+      # See https://github.com/woodpecker-ci/woodpecker/issues/7557, whose
+      # author added this env/flag; harmless to set even if this image
+      # predates that PR landing -- an unrecognized env var is just never
+      # read, not an error.
+      WOODPECKER_TASK_TIMEOUT: "5m"
+
       # The pipeline mounts host paths and needs the builder image, so the
       # repository has to be trusted. Safe here because it is your own fork and
       # nobody else can register repositories.
@@ -82,6 +96,16 @@ services:
       WOODPECKER_SERVER: woodpecker-server:9000
       WOODPECKER_AGENT_SECRET: ${WOODPECKER_AGENT_SECRET:?shared secret}
       WOODPECKER_MAX_WORKFLOWS: "1"
+
+      # Unset, this defaults to grpc's "keepalive disabled" (the agent's
+      # --keepalive-time flag has no default value, and grpc-go normalizes
+      # Time:0 to infinity), so a black-holed connection is never detected --
+      # the renewal RPC just hangs on the dead socket with no error logged,
+      # until the server's own 60s lease (WOODPECKER_TASK_TIMEOUT above)
+      # expires the task out from under it. This makes the agent actually
+      # notice and reconnect instead. See the same issue cited above.
+      WOODPECKER_KEEPALIVE_TIME: "30s"
+      WOODPECKER_KEEPALIVE_TIMEOUT: "10s"
 
       # The build needs the persistent state: the checkout, object
       # directories, sccache, signing key, MSVC toolchain and the published
