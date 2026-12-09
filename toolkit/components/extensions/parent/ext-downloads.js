@@ -5,8 +5,7 @@
 "use strict";
 
 ChromeUtils.defineESModuleGetters(this, {
-  DownloadIntegration:
-    "resource://gre/modules/DownloadIntegration.sys.mjs",
+  DownloadIntegration: "resource://gre/modules/DownloadIntegration.sys.mjs",
   DownloadLastDir: "resource://gre/modules/DownloadLastDir.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
@@ -615,7 +614,11 @@ const queryHelper = async query => {
   return results;
 };
 
-async function applyFilenameSuggestion(suggestion, currentPath, baseDir = null) {
+async function applyFilenameSuggestion(
+  suggestion,
+  currentPath,
+  baseDir = null
+) {
   let { filename: suggestedFilename, conflictAction } = suggestion;
   if (!suggestedFilename) {
     return null;
@@ -739,9 +742,12 @@ this.downloads = class extends ExtensionAPIPersistent {
         if (!extension.privateBrowsingAllowed && download.source.isPrivate) {
           return;
         }
-        const serialized = download._syntheticSerialized ??
-          (DownloadMap.byDownload.get(download) ||
-           DownloadMap.newFromDownload(download, null)).serialize();
+        const serialized =
+          download._syntheticSerialized ??
+          (
+            DownloadMap.byDownload.get(download) ||
+            DownloadMap.newFromDownload(download, null)
+          ).serialize();
         // Alone among the places DownloadItem is exposed, this event reports
         // the tentative leaf name rather than the full target path, matching
         // Chrome. Listeners build a relative path out of it, so handing over an
@@ -761,11 +767,17 @@ this.downloads = class extends ExtensionAPIPersistent {
             download._filenameBaseDir
           );
           if (newPath) {
+            const originalPath = download.target.path;
             download.target.path = newPath;
-            // Only downloads that already used a ".part" file get one at the
-            // new path; inventing one makes DownloadLegacySaver skip creating
-            // the target and then move a file that never existed.
-            if (download.target.partFilePath) {
+            // Only rename the part file when its path actually followed the
+            // "<path>.part" convention (e.g. the synthetic download used by
+            // determineFilenameBeforeDialog). Downloads driven by
+            // nsExternalHelperAppService (HelperAppDlg) already have a real
+            // partFilePath pointing at a temp file with an unrelated,
+            // natively-chosen name; rewriting that to "<newPath>.part"
+            // invents a path that was never created, so the eventual move
+            // of the actual bytes to the target fails with NS_ERROR_FILE_NOT_FOUND.
+            if (download.target.partFilePath === `${originalPath}.part`) {
               download.target.partFilePath = `${newPath}.part`;
             }
           }
@@ -1029,7 +1041,9 @@ this.downloads = class extends ExtensionAPIPersistent {
                   referrer: null,
                   filename: target,
                   incognito: !!options.incognito,
-                  cookieStoreId: options.incognito ? PRIVATE_STORE : DEFAULT_STORE,
+                  cookieStoreId: options.incognito
+                    ? PRIVATE_STORE
+                    : DEFAULT_STORE,
                   danger: "safe",
                   mime: null,
                   startTime: null,
