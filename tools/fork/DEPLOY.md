@@ -11,10 +11,11 @@ Values assumed throughout — adjust if yours differ:
 | Update URL | `https://firefox-builds.sai.town` |
 | Origin port | `8088` |
 | Fork branch | `ssm9/fork-build` |
-| Targets | `linux64 win64 macos-aarch64` |
+| Targets | `linux64 win64 macos-aarch64 macos-x86_64` |
 
-Budget about **150 GB**: ~10 GB source, ~65 GB object dirs, ~40 GB sccache,
-~15 GB MSVC toolchain, ~5 GB macOS SDK, plus published artifacts.
+Budget about **175 GB**: ~10 GB source, ~85 GB object dirs (four targets'
+worth), ~40 GB sccache, ~15 GB MSVC toolchain, ~5 GB macOS SDK (shared between
+both macOS targets), plus published artifacts.
 
 ## Before you start: `docker` needs `sudo`
 
@@ -261,9 +262,9 @@ sudo docker ps --filter name=firefox-fork
 
 The first run does a lot of one-time work: `mach bootstrap` fetches toolchains;
 if `win64` is in `FORK_TARGETS` it downloads the MSVC toolchain from Microsoft
-(several GB); and if `macos-aarch64` is, the first macOS `configure` downloads
-Apple's SDK from `swcdn.apple.com`. Then it compiles Firefox, which takes hours
-with a cold sccache.
+(several GB); and if either macOS target is, the first macOS `configure`
+downloads Apple's SDK from `swcdn.apple.com` (shared between both). Then it
+compiles Firefox, which takes hours with a cold sccache.
 
 **If the fork changes do not merge**, upstream changed code the series touches
 in a way the merge could not resolve. The conflict markers are left in
@@ -359,6 +360,10 @@ curl https://firefox-builds.sai.town/install/install-linux.sh
 curl https://firefox-builds.sai.town/install/install-macos.sh
 ```
 
+The same `install-macos.sh` serves both macOS targets; it reads the required
+architecture off the tarball name (`mac-aarch64` vs. `mac-x86_64`) and checks
+it against `uname -m` before unpacking.
+
 **The test that actually matters:** install the published build, wait for the
 next release to be built, let it auto-update, and confirm the extension still
 routes downloads afterwards. Everything else can pass while this fails, and
@@ -411,21 +416,23 @@ the dataset, and the containers are disposable.
 The pipeline is `.woodpecker/firefox-fork.yaml`:
 
 ```
-detect → patch ─┬→ build-linux64 ─┬→ publish-linux64 ───────┬→ finalize
-                │                 └→ build-macos-aarch64 ─┐ │
-                │                    → publish-macos-aarch64 │
-                └→ build-win64    → publish-win64 ──────────┘
+detect → patch ─┬→ build-linux64 ─┬→ publish-linux64 ─────────────┬→ finalize
+                │                 └→ build-macos-aarch64 ─┬→ publish-macos-aarch64 │
+                │                                         └→ build-macos-x86_64 ──┐ │
+                │                                            → publish-macos-x86_64 │
+                └→ build-win64    → publish-win64 ───────────────────────────────┘
 ```
 
 Each target publishes as soon as it is ready, so a slow or failing win64 no
 longer holds up a finished linux64. Every build step is `failure: ignore`;
 `finalize` owns `last-built` and is the step whose colour reflects the run.
 
-`build-macos-aarch64` waits on `build-linux64` rather than running alongside
-it. Three concurrent Firefox builds would push peak memory past what
-`BUILD_JOBS` is tuned for, and the macOS `mar` step needs a `signmar` that runs
-on the builder — its own is a Mach-O, and only linux64 produces a host-native
-one.
+`build-macos-aarch64` waits on `build-linux64`, and `build-macos-x86_64` waits
+on `build-macos-aarch64` in turn, rather than any of them running alongside
+each other. Four concurrent Firefox builds would push peak memory well past
+what `BUILD_JOBS` is tuned for, and each macOS `mar` step needs a `signmar`
+that runs on the builder — its own is a Mach-O, and only linux64 produces a
+host-native one.
 
 **Set `BUILD_JOBS` to about half the core count.** Unset, each build sizes
 itself for the whole machine, and two together oversubscribe the CPU and can

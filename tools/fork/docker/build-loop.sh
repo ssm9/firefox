@@ -659,15 +659,21 @@ build_target() {
     export WINSYSROOT=/vs
   fi
 
-  if [ "$target" = "macos-aarch64" ]; then
-    ensure_rust_target aarch64-apple-darwin || return 1
-    # Nothing else to arrange. The macOS SDK is not in the image and is not
-    # mounted the way /vs is: configure fetches it on the first build through
-    # bootstrap_path (build/moz.configure/toolchain.configure:260), which
-    # downloads Apple's command line tools package from swcdn.apple.com and
-    # unpacks it under MOZBUILD_STATE_PATH -- on the state volume, so once.
-    # The linker is clang's own lld, so there is no cctools to install either.
-  fi
+  case "$target" in
+    macos-aarch64) ensure_rust_target aarch64-apple-darwin || return 1 ;;
+    macos-x86_64)  ensure_rust_target x86_64-apple-darwin || return 1 ;;
+  esac
+  case "$target" in
+    macos-*)
+      # Nothing else to arrange. The macOS SDK is not in the image and is not
+      # mounted the way /vs is: configure fetches it on the first build through
+      # bootstrap_path (build/moz.configure/toolchain.configure:260), which
+      # downloads Apple's command line tools package from swcdn.apple.com and
+      # unpacks it under MOZBUILD_STATE_PATH -- on the state volume, so once,
+      # and shared between both macOS targets since it is the same SDK. The
+      # linker is clang's own lld, so there is no cctools to install either.
+      ;;
+  esac
 
   # build/variables.py:95 only derives the source stamp from Mercurial or a
   # sourcestamp.txt. This tree is git with neither, so source-repo.h comes out

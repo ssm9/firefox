@@ -3,6 +3,7 @@
 #
 # Usage: install-macos.sh [tarball] [install-dir]
 #   e.g. install-macos.sh firefox-153.0.1.en-US.mac-aarch64.tar.gz
+#   or:  install-macos.sh firefox-153.0.1.en-US.mac-x86_64.tar.gz
 #
 # Installs under ~/Applications rather than /Applications. The updater runs as
 # the invoking user and elevates only when the install directory is not
@@ -41,10 +42,25 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
-# A single-architecture arm64 build. Rosetta translates x86_64 to arm64, never
-# the other way round, so there is nothing an Intel Mac can do with this.
-if [ "$(uname -m)" != "arm64" ]; then
-  echo "ERROR: this build is for Apple Silicon, and this Mac is $(uname -m)." >&2
+# Each tarball is single-architecture, not a universal binary, and the archive
+# name carries which one (MOZ_PKG_PLATFORM: mac-aarch64 or mac-x86_64). Rosetta
+# translates x86_64 to arm64, never the other way round, so an arm64 Mac can
+# run either, but an Intel Mac can only run the x86_64 one.
+case "$TARBALL" in
+  *.mac-aarch64.*) required_arch=arm64 ;;
+  *.mac-x86_64.*)  required_arch=x86_64 ;;
+  *)
+    echo "ERROR: $TARBALL does not look like a mac-aarch64 or mac-x86_64 build." >&2
+    exit 1
+    ;;
+esac
+
+host_arch="$(uname -m)"
+if [ "$required_arch" = "arm64" ] && [ "$host_arch" != "arm64" ]; then
+  echo "ERROR: $TARBALL is for Apple Silicon, and this Mac is $host_arch." >&2
+  echo "Rosetta only translates x86_64 to arm64, never the other way round," >&2
+  echo "so there is nothing this Mac can do with it. Get the mac-x86_64 build" >&2
+  echo "instead." >&2
   exit 1
 fi
 

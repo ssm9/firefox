@@ -39,15 +39,16 @@ through the WireGuard tunnel, so builds keep updating away from the LAN.
 
 ## Scope
 
-Builds **linux64**, **win64** and **macos-aarch64**, all cross-compiled from
-Linux. No Windows machine and no Mac is involved in producing any of them.
+Builds **linux64**, **win64**, **macos-aarch64** and **macos-x86_64**, all
+cross-compiled from Linux. No Windows machine and no Mac is involved in
+producing any of them.
 
-macOS is Apple Silicon only, and a single-architecture build rather than a
-universal binary. Intel Macs are not covered: Rosetta translates x86_64 to
-arm64 and not the reverse, so nothing here runs on one. Adding an x86_64 target
-is a second mozconfig and an entry in `FORK_TARGETS`; it is left out because it
-would add a third full Firefox compile per release for hardware Apple stopped
-selling in 2020.
+Each macOS target is a single-architecture build rather than a universal
+binary, so an install only ever runs natively on the CPU it was built for.
+Rosetta translates x86_64 to arm64 and not the reverse, so an Apple Silicon
+Mac can also run the macos-x86_64 build under translation, but an Intel Mac
+cannot run macos-aarch64 at all. `install-macos.sh` checks the tarball name
+against the host's `uname -m` and refuses a combination that cannot run.
 
 ### What macOS code signing does and does not affect
 
@@ -232,7 +233,9 @@ The linker is clang's own lld, which emits Mach-O directly
 builds there is no cctools to install. `llvm-ar`, `llvm-strip`,
 `llvm-install-name-tool` and the rest come from the bootstrapped clang.
 
-Drop `macos-aarch64` from `FORK_TARGETS` to skip the download.
+Drop both `macos-aarch64` and `macos-x86_64` from `FORK_TARGETS` to skip the
+download -- the two targets share one SDK fetch, so dropping only one saves
+nothing.
 
 ### 6. Patch base
 
@@ -365,7 +368,7 @@ curl -O https://firefox-builds.sai.town/downloads/<version>/firefox-<version>.en
 curl -O https://firefox-builds.sai.town/install/install-linux.sh
 bash install-linux.sh firefox-<version>.en-US.linux-x86_64.tar.xz
 
-# macOS
+# macOS (Apple Silicon; use mac-x86_64 instead of mac-aarch64 on an Intel Mac)
 curl -O https://firefox-builds.sai.town/downloads/<version>/firefox-<version>.en-US.mac-aarch64.tar.gz
 curl -O https://firefox-builds.sai.town/install/install-macos.sh
 bash install-macos.sh firefox-<version>.en-US.mac-aarch64.tar.gz
@@ -515,9 +518,10 @@ sudo docker exec -it firefox-fork-builder bash -c '
 '
 ```
 
-The same command verifies the win64 and macos-aarch64 MARs — point it at their
-files. Signature checking does not care which architecture the MAR was built
-for, and the linux64 `signmar` is the only one that runs on the builder anyway.
+The same command verifies the win64, macos-aarch64 and macos-x86_64 MARs —
+point it at their files. Signature checking does not care which architecture
+the MAR was built for, and the linux64 `signmar` is the only one that runs on
+the builder anyway.
 
 Manifest reachable at the exact path a client will ask for, one per target:
 
@@ -564,8 +568,8 @@ stable `browser_specific_settings.gecko.id` in the extension manifest.
 - **en-US only.** No l10n repacks.
 - **Unofficial branding.** Firefox branding may not be used on modified builds.
 - **Complete MARs only.** Every update is a full download; no partials.
-- **macOS is Apple Silicon only**, and the bundle is unsigned and not
-  notarized — see Scope above. First install needs `install-macos.sh`, or the
-  quarantine flag cleared by hand.
+- **macOS builds are single-architecture**, not universal binaries, and the
+  bundle is unsigned and not notarized — see Scope above. First install needs
+  `install-macos.sh`, or the quarantine flag cleared by hand.
 - **Clients must be on the WireGuard tunnel** to receive updates, and the
   update hostname must resolve through it.

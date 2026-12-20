@@ -95,6 +95,18 @@ steps:
     depends_on: [build-linux64]
     failure: ignore
 
+  # Queued behind macos-aarch64 for the same memory reason, not behind
+  # linux64 directly -- three Firefox builds at once is already past the
+  # budget BUILD_JOBS was tuned for, so this keeps the same "at most two
+  # running together" shape as the other targets rather than adding a third.
+  - name: build-macos-x86_64
+    image: firefox-fork-builder:latest
+    commands:
+      - /usr/local/bin/build-loop.sh step build macos-x86_64
+      - /usr/local/bin/build-loop.sh step mar macos-x86_64
+    depends_on: [build-macos-aarch64]
+    failure: ignore
+
   # Each target publishes as soon as it is ready rather than waiting for the
   # other. Targets have separate MARs and separate manifest paths, so these do
   # not conflict; publish_target stages manifests per target for that reason.
@@ -122,6 +134,14 @@ steps:
     failure: ignore
     secrets: [notify_smtp_user, notify_smtp_pass]
 
+  - name: publish-macos-x86_64
+    image: firefox-fork-builder:latest
+    commands:
+      - /usr/local/bin/build-loop.sh step publish macos-x86_64
+    depends_on: [build-macos-x86_64]
+    failure: ignore
+    secrets: [notify_smtp_user, notify_smtp_pass]
+
   # Owns last-built, and is the step whose colour reflects the whole run.
   # Recording last-built inside a per-target publish would mark the release
   # done while another target was still failing, so it would never be retried.
@@ -129,5 +149,11 @@ steps:
     image: firefox-fork-builder:latest
     commands:
       - /usr/local/bin/build-loop.sh step finalize
-    depends_on: [publish-linux64, publish-win64, publish-macos-aarch64]
+    depends_on:
+      [
+        publish-linux64,
+        publish-win64,
+        publish-macos-aarch64,
+        publish-macos-x86_64,
+      ]
     secrets: [notify_smtp_user, notify_smtp_pass]

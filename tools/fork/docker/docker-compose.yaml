@@ -57,8 +57,9 @@ services:
       FORK_UPDATE_SCHEME: ${FORK_UPDATE_SCHEME:-https}
 
       # Targets to build. Drop win64 to skip the MSVC download entirely, or
-      # macos-aarch64 to skip Apple's SDK download.
-      FORK_TARGETS: ${FORK_TARGETS:-linux64 win64 macos-aarch64}
+      # both macos-aarch64 and macos-x86_64 to skip Apple's SDK download (the
+      # two share one SDK fetch, so dropping only one of them saves nothing).
+      FORK_TARGETS: ${FORK_TARGETS:-linux64 win64 macos-aarch64 macos-x86_64}
 
       FORK_REPO: https://github.com/ssm9/firefox
       FORK_BRANCH: ssm9/fork-build
