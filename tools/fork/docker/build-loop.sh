@@ -689,48 +689,50 @@ build_target() {
   export MOZ_SOURCE_CHANGESET="$(git rev-parse HEAD)"
   export MOZ_INCLUDE_SOURCE_INFO=1
 
-  # Temporary diagnostic for the empty-source-repo.h failure: confirms these
-  # three actually reached this process (as opposed to, say, a subshell losing
-  # them) before handing off to mach. Remove once that is root-caused.
-  log "source stamp env: MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-<unset>}" \
-      "MOZ_SOURCE_CHANGESET=${MOZ_SOURCE_CHANGESET:-<unset>}" \
-      "MOZ_INCLUDE_SOURCE_INFO=${MOZ_INCLUDE_SOURCE_INFO:-<unset>}"
+  # buildid.h/source-repo.h (or, on newer upstream trees, the buildid.txt/
+  # source-repo.txt files they are themselves generated from -- see moz.build
+  # history) are GENERATED_FILES with no declared .inputs on whichever of
+  # them actually queries the environment/VCS, so Make treats that rule as
+  # permanently satisfied once the file exists and never notices
+  # MOZ_BUILD_DATE/MOZ_SOURCE_CHANGESET changing between cycles that reuse an
+  # objdir -- which every incremental fork rebuild of the same upstream
+  # release does. Pipeline 495's "no preprocessor directives found" on
+  # source-repo.h traced back to exactly this: FIREFOX_162_0_1_RELEASE ships
+  # a newer build/variables.py than this patch series was written against,
+  # where source-repo.h properly depends on source-repo.txt, but
+  # source-repo.txt itself has no declared .inputs and was stale from a
+  # much earlier build in this reused objdir, so Make never re-ran
+  # write_source_repo() at all despite the correct environment being right
+  # there in this shell.
+  #
+  # A moz.build patch chasing the specific field names of one upstream
+  # shape is exactly what broke here: it silently stops applying to the
+  # right file the moment upstream restructures this (as 162.0.1 already
+  # has relative to this branch's base). Deleting the small set of known
+  # output files up front instead works unconditionally, on every upstream
+  # shape, because it relies on nothing but Make's ordinary
+  # missing-output-means-rebuild behaviour -- no force=True, no moz.build
+  # patch at all. It is still narrowly scoped to these handful of tiny
+  # generated headers/text files, not the whole objdir, so sccache and every
+  # actual compiled object are untouched and the incremental build stays
+  # fast.
+  local objdir_guess
+  objdir_guess="$(./mach environment --format=json 2>/dev/null \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin)["topobjdir"])')"
+  if [ -n "$objdir_guess" ] && [ -d "$objdir_guess" ]; then
+    log "Clearing stale buildid/source-repo files in $objdir_guess"
+    rm -f \
+      "$objdir_guess"/buildid.h "$objdir_guess"/buildid.txt \
+      "$objdir_guess"/source-repo.h "$objdir_guess"/source-repo.txt \
+      "$objdir_guess"/.deps/buildid.h.stub "$objdir_guess"/.deps/buildid.h.pp \
+      "$objdir_guess"/.deps/buildid.txt.stub "$objdir_guess"/.deps/buildid.txt.pp \
+      "$objdir_guess"/.deps/source-repo.h.stub "$objdir_guess"/.deps/source-repo.h.pp \
+      "$objdir_guess"/.deps/source-repo.txt.stub "$objdir_guess"/.deps/source-repo.txt.pp \
+      2>/dev/null || true
+  fi
 
   log "Building $target"
   ./mach build || return 1
-
-  # Same diagnostic, the other side: what mach's own export tier actually
-  # wrote during ./mach build, before ./mach package gets anywhere near it.
-  # If this is already empty, the problem is in ./mach build's environment or
-  # in how the GENERATED_FILES script resolves these substs; if it is correct
-  # here but empty by the time packaging reads it, the problem is specific to
-  # the ./mach package invocation instead.
-  local diag_objdir
-  diag_objdir="$(./mach environment --format=json 2>/dev/null \
-    | python3 -c 'import sys,json; print(json.load(sys.stdin)["topobjdir"])')"
-  if [ -n "$diag_objdir" ] && [ -f "$diag_objdir/source-repo.h" ]; then
-    log "source-repo.h after ./mach build:" \
-        "$(tr '\n' ' ' < "$diag_objdir/source-repo.h")"
-  else
-    log "source-repo.h after ./mach build: <missing>"
-  fi
-
-  # Read-only check: does *this* objdir's backend.mk actually have the FORCE
-  # prerequisite moz.build's GENERATED_FILES["source-repo.h"].force = True is
-  # supposed to add? backend.mk is itself a build artifact, regenerated from
-  # moz.build only when the build system notices moz.build changed -- a
-  # reused objdir that predates that moz.build edit, and that never got a
-  # full reconfigure since, could still be running off a backend.mk from
-  # before force=True existed, in which case nothing here is actually forced
-  # at all regardless of what the environment contains.
-  if [ -n "$diag_objdir" ] && [ -f "$diag_objdir/backend.mk" ]; then
-    log "backend.mk source-repo.h.stub rule:" \
-        "$(grep -A1 'source-repo\.h\.stub' "$diag_objdir/backend.mk" 2>/dev/null \
-            | tr '\n' ' ' | head -c 500)"
-  else
-    log "backend.mk source-repo.h.stub rule: <no top-level backend.mk at $diag_objdir>"
-  fi
-
   ./mach package || return 1
 
   # Ask mach where it actually built, rather than assuming. Sets the global

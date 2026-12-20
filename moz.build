@@ -307,17 +307,6 @@ if not CONFIG["JS_STANDALONE"] or not CONFIG["MOZ_BUILD_APP"]:
     GENERATED_FILES["buildid.h"].script = "build/variables.py:buildid_header"
     GENERATED_FILES["source-repo.h"].script = "build/variables.py:source_repo_header"
 
-    # Neither declares .inputs, so Make treats the rule as permanently
-    # satisfied once the file exists and never notices MOZ_BUILD_DATE /
-    # MOZ_SOURCE_CHANGESET changing between cycles that reuse an objdir --
-    # which every incremental fork rebuild of the same upstream release does.
-    # force=True adds Make's own FORCE sentinel as a prerequisite, so this
-    # regenerates on every build through the normal dependency graph (and
-    # correctly cascades to whatever recompiles as a result), rather than
-    # needing the objdir wiped to pick up a new build ID.
-    GENERATED_FILES["buildid.h"].force = True
-    GENERATED_FILES["source-repo.h"].force = True
-
 if CONFIG["MOZ_BUILD_APP"]:
     # Bring in the configuration for the configured application.
     include("/" + CONFIG["MOZ_BUILD_APP"] + "/app.mozbuild")
