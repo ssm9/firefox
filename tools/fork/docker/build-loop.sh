@@ -715,6 +715,22 @@ build_target() {
     log "source-repo.h after ./mach build: <missing>"
   fi
 
+  # Read-only check: does *this* objdir's backend.mk actually have the FORCE
+  # prerequisite moz.build's GENERATED_FILES["source-repo.h"].force = True is
+  # supposed to add? backend.mk is itself a build artifact, regenerated from
+  # moz.build only when the build system notices moz.build changed -- a
+  # reused objdir that predates that moz.build edit, and that never got a
+  # full reconfigure since, could still be running off a backend.mk from
+  # before force=True existed, in which case nothing here is actually forced
+  # at all regardless of what the environment contains.
+  if [ -n "$diag_objdir" ] && [ -f "$diag_objdir/backend.mk" ]; then
+    log "backend.mk source-repo.h.stub rule:" \
+        "$(grep -A1 'source-repo\.h\.stub' "$diag_objdir/backend.mk" 2>/dev/null \
+            | tr '\n' ' ' | head -c 500)"
+  else
+    log "backend.mk source-repo.h.stub rule: <no top-level backend.mk at $diag_objdir>"
+  fi
+
   ./mach package || return 1
 
   # Ask mach where it actually built, rather than assuming. Sets the global
