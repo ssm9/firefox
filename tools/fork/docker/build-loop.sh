@@ -689,8 +689,32 @@ build_target() {
   export MOZ_SOURCE_CHANGESET="$(git rev-parse HEAD)"
   export MOZ_INCLUDE_SOURCE_INFO=1
 
+  # Temporary diagnostic for the empty-source-repo.h failure: confirms these
+  # three actually reached this process (as opposed to, say, a subshell losing
+  # them) before handing off to mach. Remove once that is root-caused.
+  log "source stamp env: MOZ_SOURCE_REPO=${MOZ_SOURCE_REPO:-<unset>}" \
+      "MOZ_SOURCE_CHANGESET=${MOZ_SOURCE_CHANGESET:-<unset>}" \
+      "MOZ_INCLUDE_SOURCE_INFO=${MOZ_INCLUDE_SOURCE_INFO:-<unset>}"
+
   log "Building $target"
   ./mach build || return 1
+
+  # Same diagnostic, the other side: what mach's own export tier actually
+  # wrote during ./mach build, before ./mach package gets anywhere near it.
+  # If this is already empty, the problem is in ./mach build's environment or
+  # in how the GENERATED_FILES script resolves these substs; if it is correct
+  # here but empty by the time packaging reads it, the problem is specific to
+  # the ./mach package invocation instead.
+  local diag_objdir
+  diag_objdir="$(./mach environment --format=json 2>/dev/null \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin)["topobjdir"])')"
+  if [ -n "$diag_objdir" ] && [ -f "$diag_objdir/source-repo.h" ]; then
+    log "source-repo.h after ./mach build:" \
+        "$(tr '\n' ' ' < "$diag_objdir/source-repo.h")"
+  else
+    log "source-repo.h after ./mach build: <missing>"
+  fi
+
   ./mach package || return 1
 
   # Ask mach where it actually built, rather than assuming. Sets the global
