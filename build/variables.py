@@ -88,29 +88,6 @@ def source_repo_header(output):
 
     repo = buildconfig.substs.get("MOZ_SOURCE_REPO")
     changeset = buildconfig.substs.get("MOZ_SOURCE_CHANGESET")
-
-    # FORK TEMP DIAGNOSTIC -- remove once the empty-source-repo.h bug is
-    # root-caused. build-loop.sh confirms MOZ_SOURCE_REPO/MOZ_SOURCE_CHANGESET
-    # are exported in the shell that calls `./mach build`, but this process
-    # (spawned by make -> py_action -> mozbuild.action.file_generate) still
-    # ends up with repo/changeset falsy here. Print what this process itself
-    # actually sees, both directly in os.environ and through the substs
-    # lookup that is supposed to prefer it.
-    print(
-        "FORK DIAG source_repo_header: os.environ MOZ_SOURCE_REPO=%r "
-        "MOZ_SOURCE_CHANGESET=%r MOZ_INCLUDE_SOURCE_INFO=%r; "
-        "substs MOZ_SOURCE_REPO=%r MOZ_SOURCE_CHANGESET=%r pid=%d"
-        % (
-            os.environ.get("MOZ_SOURCE_REPO"),
-            os.environ.get("MOZ_SOURCE_CHANGESET"),
-            os.environ.get("MOZ_INCLUDE_SOURCE_INFO"),
-            repo,
-            changeset,
-            os.getpid(),
-        ),
-        file=sys.stderr,
-    )
-
     source = ""
 
     if not repo:
